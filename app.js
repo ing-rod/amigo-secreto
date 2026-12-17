@@ -53,7 +53,8 @@ function showDashboard(user) {
   currentUser = user;
 
   loginView.hidden = true;
-  dashboardView.hidden = false;
+dashboardView.hidden = false;
+dashboardView.classList.remove("hidden");
 
   const intro = document.querySelector(".intro");
   if (intro) intro.hidden = true;
