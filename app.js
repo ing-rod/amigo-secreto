@@ -26,8 +26,17 @@ const participantButton = $("participant-button");
 const participantMessage = $("participant-message");
 const participantList = $("participant-list");
 
+const restrictionExchange = $("restriction-exchange");
+const restrictionForm = $("restriction-form");
+const restrictionPersonOne = $("restriction-person-one");
+const restrictionPersonTwo = $("restriction-person-two");
+const restrictionButton = $("restriction-button");
+const restrictionMessage = $("restriction-message");
+const restrictionList = $("restriction-list");
+
 let currentUser = null;
 let exchanges = [];
+let participants = [];
 
 function message(element, text, error = false) {
   element.textContent = text;
@@ -100,8 +109,8 @@ $("reset-button").addEventListener("click", async () => {
 
   message(
     loginMessage,
-    error ? error.message : "Si el correo está registrado, recibirás instrucciones."
-    , !!error
+    error ? error.message : "Si el correo está registrado, recibirás instrucciones.",
+    !!error
   );
 });
 
@@ -176,9 +185,15 @@ async function loadExchanges() {
 
   if (!exchanges.length) {
     exchangeList.innerHTML = "<p>Aún no tienes intercambios.</p>";
+
     participantExchange.innerHTML =
       '<option value="">Primero crea un intercambio</option>';
+
+    restrictionExchange.innerHTML =
+      '<option value="">Primero crea un intercambio</option>';
+
     participantList.innerHTML = "";
+    restrictionList.innerHTML = "";
     return;
   }
 
@@ -201,23 +216,30 @@ async function loadExchanges() {
     `;
   }).join("");
 
-  const selected = participantExchange.value;
+  const selectedParticipant = participantExchange.value;
+  const selectedRestriction = restrictionExchange.value;
 
-  participantExchange.innerHTML =
+  const options =
     '<option value="">Selecciona un intercambio</option>' +
     exchanges.map(exchange =>
       `<option value="${escapeHTML(exchange.id)}">${escapeHTML(exchange.nombre)}</option>`
     ).join("");
 
-  if (selected && exchanges.some(exchange => exchange.id === selected)) {
-    participantExchange.value = selected;
+  participantExchange.innerHTML = options;
+  restrictionExchange.innerHTML = options;
+
+  if (selectedParticipant && exchanges.some(e => e.id === selectedParticipant)) {
+    participantExchange.value = selectedParticipant;
   }
 
-  if (participantExchange.value) {
-    await loadParticipants();
-  } else {
-    participantList.innerHTML =
-      "<p class='muted'>Selecciona un intercambio para ver sus participantes.</p>";
+  if (selectedRestriction && exchanges.some(e => e.id === selectedRestriction)) {
+    restrictionExchange.value = selectedRestriction;
+  }
+
+  await loadParticipants();
+
+  if (restrictionExchange.value) {
+    await loadRestrictions();
   }
 }
 
@@ -257,17 +279,18 @@ participantForm.addEventListener("submit", async event => {
 
   if (error) {
     console.error(error);
-    message(
-      participantMessage,
-      "No se pudo registrar: " + error.message,
-      true
-    );
+    message(participantMessage, "No se pudo registrar: " + error.message, true);
     return;
   }
 
   participantForm.reset();
   message(participantMessage, "¡Participante agregado correctamente!");
+
   await loadParticipants();
+
+  if (restrictionExchange.value === intercambioId) {
+    await loadRestrictionParticipants();
+  }
 });
 
 async function loadParticipants() {
@@ -307,6 +330,185 @@ async function loadParticipants() {
       <p><strong>WhatsApp:</strong> ${escapeHTML(person.whatsapp || "No registrado")}</p>
     </article>
   `).join("");
+}
+
+// ===============================
+// MÓDULO DE RESTRICCIONES
+// ===============================
+
+restrictionExchange.addEventListener("change", async () => {
+  restrictionPersonOne.innerHTML =
+    '<option value="">Selecciona un participante</option>';
+
+  restrictionPersonTwo.innerHTML =
+    '<option value="">Selecciona un participante</option>';
+
+  await loadRestrictionParticipants();
+  await loadRestrictions();
+});
+
+async function loadRestrictionParticipants() {
+  const intercambioId = restrictionExchange.value;
+
+  if (!intercambioId) {
+    participants = [];
+    return;
+  }
+
+  const { data, error } = await db
+    .from("participantes")
+    .select("id, nombre")
+    .eq("intercambio_id", intercambioId)
+    .order("nombre", { ascending: true });
+
+  if (error) {
+    console.error(error);
+    message(restrictionMessage, "No se pudieron cargar los participantes.", true);
+    return;
+  }
+
+  participants = data || [];
+
+  const options =
+    '<option value="">Selecciona un participante</option>' +
+    participants.map(person =>
+      `<option value="${escapeHTML(person.id)}">${escapeHTML(person.nombre)}</option>`
+    ).join("");
+
+  restrictionPersonOne.innerHTML = options;
+  restrictionPersonTwo.innerHTML = options;
+}
+
+restrictionForm.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  if (!currentUser) return;
+
+  const intercambioId = restrictionExchange.value;
+  const personaUno = restrictionPersonOne.value;
+  const personaDos = restrictionPersonTwo.value;
+
+  if (!intercambioId) {
+    message(restrictionMessage, "Selecciona un intercambio.", true);
+    return;
+  }
+
+  if (!personaUno || !personaDos) {
+    message(restrictionMessage, "Selecciona a los dos participantes.", true);
+    return;
+  }
+
+  if (personaUno === personaDos) {
+    message(restrictionMessage, "Debes seleccionar dos personas diferentes.", true);
+    return;
+  }
+
+  restrictionButton.disabled = true;
+  message(restrictionMessage, "Guardando restricción...");
+
+  const { data: existing, error: searchError } = await db
+    .from("restricciones")
+    .select("participante_id, no_asignar_id")
+    .eq("intercambio_id", intercambioId)
+    .or(
+      `and(participante_id.eq.${personaUno},no_asignar_id.eq.${personaDos}),and(participante_id.eq.${personaDos},no_asignar_id.eq.${personaUno})`
+    );
+
+  if (searchError) {
+    console.error(searchError);
+    restrictionButton.disabled = false;
+    message(restrictionMessage, "No se pudo verificar la restricción: " + searchError.message, true);
+    return;
+  }
+
+  if (existing && existing.length > 0) {
+    restrictionButton.disabled = false;
+    message(restrictionMessage, "Esta restricción ya está registrada.", true);
+    return;
+  }
+
+  const { error } = await db.from("restricciones").insert([
+    {
+      intercambio_id: intercambioId,
+      participante_id: personaUno,
+      no_asignar_id: personaDos
+    },
+    {
+      intercambio_id: intercambioId,
+      participante_id: personaDos,
+      no_asignar_id: personaUno
+    }
+  ]);
+
+  restrictionButton.disabled = false;
+
+  if (error) {
+    console.error(error);
+    message(restrictionMessage, "No se pudo guardar: " + error.message, true);
+    return;
+  }
+
+  restrictionForm.reset();
+  message(restrictionMessage, "¡Restricción guardada en ambos sentidos!");
+  await loadRestrictions();
+});
+
+async function loadRestrictions() {
+  const intercambioId = restrictionExchange.value;
+
+  if (!intercambioId) {
+    restrictionList.innerHTML =
+      "<p class='muted'>Selecciona un intercambio para ver sus restricciones.</p>";
+    return;
+  }
+
+  restrictionList.innerHTML = "<p>Cargando restricciones...</p>";
+
+  const { data, error } = await db
+    .from("restricciones")
+    .select("participante_id, no_asignar_id")
+    .eq("intercambio_id", intercambioId);
+
+  if (error) {
+    console.error(error);
+    restrictionList.innerHTML =
+      "<p>No se pudieron cargar las restricciones: " +
+      escapeHTML(error.message) + "</p>";
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    restrictionList.innerHTML =
+      "<p class='muted'>Todavía no hay restricciones registradas.</p>";
+    return;
+  }
+
+  const shown = new Set();
+  const rows = [];
+
+  data.forEach(item => {
+    const pair = [item.participante_id, item.no_asignar_id].sort().join("|");
+
+    if (shown.has(pair)) return;
+    shown.add(pair);
+
+    const personOne = participants.find(p => p.id === item.participante_id);
+    const personTwo = participants.find(p => p.id === item.no_asignar_id);
+
+    if (personOne && personTwo) {
+      rows.push(`
+        <article class="exchange-card">
+          <p><strong>${escapeHTML(personOne.nombre)}</strong> y
+          <strong>${escapeHTML(personTwo.nombre)}</strong></p>
+          <p class="muted">No pueden asignarse entre sí.</p>
+        </article>
+      `);
+    }
+  });
+
+  restrictionList.innerHTML = rows.length
+    ? rows.join("")
+    : "<p class='muted'>No hay restricciones para mostrar.</p>";
 }
 
 async function initializeApp() {
