@@ -325,9 +325,9 @@ async function loadParticipants() {
 
 // RESTRICCIONES
 
-restrictionExchange.addEventListener("change", loadRestrictions);
+restrictionExchange.addEventListener("change", () => loadRestrictions());
 
-async function loadRestrictions() {
+async function loadRestrictions(openIds = []) {
   const intercambioId = restrictionExchange.value;
 
   if (!intercambioId) {
@@ -339,7 +339,6 @@ async function loadRestrictions() {
   }
 
   restrictionList.innerHTML = "<p>Cargando participantes...</p>";
-  message(restrictionMessage, "");
 
   const [peopleResult, restrictionsResult] = await Promise.all([
     db.from("participantes")
@@ -367,7 +366,7 @@ async function loadRestrictions() {
   participants = peopleResult.data || [];
   restrictions = restrictionsResult.data || [];
 
-  renderRestrictions();
+  renderRestrictions(openIds);
 }
 
 function isRestricted(personId, otherId) {
@@ -377,7 +376,7 @@ function isRestricted(personId, otherId) {
   );
 }
 
-function renderRestrictions() {
+function renderRestrictions(openIds = []) {
   if (participants.length < 2) {
     restrictionList.innerHTML =
       "<p class='muted'>Necesitas al menos dos participantes para establecer restricciones.</p>";
@@ -407,8 +406,12 @@ function renderRestrictions() {
       other.id !== person.id && isRestricted(person.id, other.id)
     ).length;
 
+    const isOpen = openIds.includes(person.id);
+
     return `
-      <details class="restriction-person">
+      <details class="restriction-person"
+        data-person-row="${escapeHTML(person.id)}"
+        ${isOpen ? "open" : ""}>
         <summary>
           <span class="restriction-number">${index + 1}</span>
           <span class="restriction-name">${escapeHTML(person.nombre)}</span>
@@ -434,6 +437,11 @@ restrictionList.addEventListener("change", async event => {
   const otherId = checkbox.dataset.other;
   const checked = checkbox.checked;
 
+  // Guardar qué participantes estaban desplegados.
+  const openIds = Array.from(
+    restrictionList.querySelectorAll("details[open]")
+  ).map(detail => detail.dataset.personRow);
+
   restrictionList.querySelectorAll('input[type="checkbox"]').forEach(input => {
     if (
       (input.dataset.person === personId && input.dataset.other === otherId) ||
@@ -443,25 +451,46 @@ restrictionList.addEventListener("change", async event => {
     }
   });
 
-  message(restrictionMessage, checked ? "Guardando restricción..." : "Actualizando restricción...");
+  message(
+    restrictionMessage,
+    checked ? "Guardando restricción..." : "Actualizando restricción..."
+  );
 
   let error = null;
 
   if (checked) {
-    const { error: insertError } = await db.from("restricciones").insert([
-      {
+    const rowsToInsert = [];
+
+    const firstExists = restrictions.some(item =>
+      item.participante_id === personId &&
+      item.no_asignar_id === otherId
+    );
+
+    const secondExists = restrictions.some(item =>
+      item.participante_id === otherId &&
+      item.no_asignar_id === personId
+    );
+
+    if (!firstExists) {
+      rowsToInsert.push({
         intercambio_id: intercambioId,
         participante_id: personId,
         no_asignar_id: otherId
-      },
-      {
+      });
+    }
+
+    if (!secondExists) {
+      rowsToInsert.push({
         intercambio_id: intercambioId,
         participante_id: otherId,
         no_asignar_id: personId
-      }
-    ]);
+      });
+    }
 
-    error = insertError;
+    if (rowsToInsert.length) {
+      const result = await db.from("restricciones").insert(rowsToInsert);
+      error = result.error;
+    }
   } else {
     const first = await db.from("restricciones")
       .delete()
@@ -480,13 +509,19 @@ restrictionList.addEventListener("change", async event => {
 
   if (error) {
     console.error(error);
-    message(restrictionMessage, "No se pudo guardar el cambio: " + error.message, true);
-    await loadRestrictions();
+    message(
+      restrictionMessage,
+      "No se pudo guardar el cambio: " + error.message,
+      true
+    );
+    await loadRestrictions(openIds);
     return;
   }
 
   message(restrictionMessage, "Restricción actualizada correctamente.");
-  await loadRestrictions();
+
+  // Recargar los datos sin cerrar los participantes desplegados.
+  await loadRestrictions(openIds);
 });
 
 // INICIO DE LA APLICACIÓN
