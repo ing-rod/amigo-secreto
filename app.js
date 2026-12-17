@@ -122,7 +122,7 @@ logoutButton.addEventListener("click", async () => {
   showLogin();
 });
 
-// CREAR INTERCAMBIOS
+// INTERCAMBIOS
 
 exchangeForm.addEventListener("submit", async event => {
   event.preventDefault();
@@ -327,7 +327,7 @@ async function loadParticipants() {
 
 restrictionExchange.addEventListener("change", () => loadRestrictions());
 
-async function loadRestrictions(openIds = []) {
+async function loadRestrictions() {
   const intercambioId = restrictionExchange.value;
 
   if (!intercambioId) {
@@ -366,7 +366,7 @@ async function loadRestrictions(openIds = []) {
   participants = peopleResult.data || [];
   restrictions = restrictionsResult.data || [];
 
-  renderRestrictions(openIds);
+  renderRestrictions();
 }
 
 function isRestricted(personId, otherId) {
@@ -376,7 +376,7 @@ function isRestricted(personId, otherId) {
   );
 }
 
-function renderRestrictions(openIds = []) {
+function renderRestrictions() {
   if (participants.length < 2) {
     restrictionList.innerHTML =
       "<p class='muted'>Necesitas al menos dos participantes para establecer restricciones.</p>";
@@ -406,12 +406,8 @@ function renderRestrictions(openIds = []) {
       other.id !== person.id && isRestricted(person.id, other.id)
     ).length;
 
-    const isOpen = openIds.includes(person.id);
-
     return `
-      <details class="restriction-person"
-        data-person-row="${escapeHTML(person.id)}"
-        ${isOpen ? "open" : ""}>
+      <details class="restriction-person" data-person-row="${escapeHTML(person.id)}">
         <summary>
           <span class="restriction-number">${index + 1}</span>
           <span class="restriction-name">${escapeHTML(person.nombre)}</span>
@@ -425,6 +421,42 @@ function renderRestrictions(openIds = []) {
   }).join("");
 }
 
+// Actualiza solamente los controles relacionados con una pareja.
+function updateRestrictionDisplay(personId, otherId) {
+  const checked = isRestricted(personId, otherId);
+
+  const relatedCheckboxes = restrictionList.querySelectorAll(
+    'input[type="checkbox"][data-person][data-other]'
+  );
+
+  relatedCheckboxes.forEach(input => {
+    const samePair =
+      (input.dataset.person === personId && input.dataset.other === otherId) ||
+      (input.dataset.person === otherId && input.dataset.other === personId);
+
+    if (samePair) {
+      input.checked = checked;
+      input.disabled = false;
+    }
+  });
+
+  participants.forEach(person => {
+    const count = participants.filter(other =>
+      other.id !== person.id && isRestricted(person.id, other.id)
+    ).length;
+
+    const row = restrictionList.querySelector(
+      `details[data-person-row="${CSS.escape(person.id)}"]`
+    );
+
+    const counter = row?.querySelector(".restriction-count");
+
+    if (counter) {
+      counter.textContent = count ? `${count} seleccionada(s)` : "";
+    }
+  });
+}
+
 restrictionList.addEventListener("change", async event => {
   const checkbox = event.target.closest(
     'input[type="checkbox"][data-person][data-other]'
@@ -436,11 +468,19 @@ restrictionList.addEventListener("change", async event => {
   const personId = checkbox.dataset.person;
   const otherId = checkbox.dataset.other;
   const checked = checkbox.checked;
+  const previousState = !checked;
 
-  // Guardar qué participantes estaban desplegados.
-  const openIds = Array.from(
-    restrictionList.querySelectorAll("details[open]")
-  ).map(detail => detail.dataset.personRow);
+  const firstExists = restrictions.some(item =>
+    item.participante_id === personId &&
+    item.no_asignar_id === otherId
+  );
+
+  const secondExists = restrictions.some(item =>
+    item.participante_id === otherId &&
+    item.no_asignar_id === personId
+  );
+
+  checkbox.disabled = true;
 
   restrictionList.querySelectorAll('input[type="checkbox"]').forEach(input => {
     if (
@@ -460,16 +500,6 @@ restrictionList.addEventListener("change", async event => {
 
   if (checked) {
     const rowsToInsert = [];
-
-    const firstExists = restrictions.some(item =>
-      item.participante_id === personId &&
-      item.no_asignar_id === otherId
-    );
-
-    const secondExists = restrictions.some(item =>
-      item.participante_id === otherId &&
-      item.no_asignar_id === personId
-    );
 
     if (!firstExists) {
       rowsToInsert.push({
@@ -509,19 +539,55 @@ restrictionList.addEventListener("change", async event => {
 
   if (error) {
     console.error(error);
+
+    checkbox.checked = previousState;
+
+    restrictionList.querySelectorAll('input[type="checkbox"]').forEach(input => {
+      if (
+        (input.dataset.person === personId && input.dataset.other === otherId) ||
+        (input.dataset.person === otherId && input.dataset.other === personId)
+      ) {
+        input.checked = previousState;
+        input.disabled = false;
+      }
+    });
+
     message(
       restrictionMessage,
       "No se pudo guardar el cambio: " + error.message,
       true
     );
-    await loadRestrictions(openIds);
+
     return;
   }
 
-  message(restrictionMessage, "Restricción actualizada correctamente.");
+  // Actualizar los datos locales sin reconstruir la lista.
+  if (checked) {
+    if (!firstExists) {
+      restrictions.push({
+        participante_id: personId,
+        no_asignar_id: otherId
+      });
+    }
 
-  // Recargar los datos sin cerrar los participantes desplegados.
-  await loadRestrictions(openIds);
+    if (!secondExists) {
+      restrictions.push({
+        participante_id: otherId,
+        no_asignar_id: personId
+      });
+    }
+  } else {
+    restrictions = restrictions.filter(item =>
+      !(
+        (item.participante_id === personId && item.no_asignar_id === otherId) ||
+        (item.participante_id === otherId && item.no_asignar_id === personId)
+      )
+    );
+  }
+
+  updateRestrictionDisplay(personId, otherId);
+
+  message(restrictionMessage, "Restricción actualizada correctamente.");
 });
 
 // INICIO DE LA APLICACIÓN
