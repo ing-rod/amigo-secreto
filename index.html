@@ -113,6 +113,43 @@
           <p class="muted">Selecciona un intercambio para ver sus participantes.</p>
         </div>
       </section>
+
+      <!-- MÓDULO DE RESTRICCIONES -->
+      <section class="create-card">
+        <h3>Restricciones</h3>
+        <p class="muted">
+          Selecciona dos participantes que no deben regalarse entre sí.
+          La restricción se aplicará en ambos sentidos.
+        </p>
+
+        <label for="restriction-exchange">Intercambio</label>
+        <select id="restriction-exchange" required>
+          <option value="">Selecciona un intercambio</option>
+        </select>
+
+        <form id="restriction-form">
+          <label for="restriction-person-one">Primer participante</label>
+          <select id="restriction-person-one" required>
+            <option value="">Selecciona un participante</option>
+          </select>
+
+          <label for="restriction-person-two">Segundo participante</label>
+          <select id="restriction-person-two" required>
+            <option value="">Selecciona un participante</option>
+          </select>
+
+          <button type="submit" id="restriction-button">
+            Guardar restricción
+          </button>
+
+          <p id="restriction-message" class="message" role="status"></p>
+        </form>
+
+        <h3>Restricciones registradas</h3>
+        <div id="restriction-list" class="exchange-list">
+          <p class="muted">Selecciona un intercambio para ver sus restricciones.</p>
+        </div>
+      </section>
     </section>
 
     <footer>Hecho para compartir momentos especiales <span>✦</span></footer>
