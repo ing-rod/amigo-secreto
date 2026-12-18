@@ -30,6 +30,10 @@ const restrictionExchange = $("restriction-exchange");
 const restrictionMessage = $("restriction-message");
 const restrictionList = $("restriction-list");
 
+const drawExchange = $("draw-exchange");
+const drawButton = $("draw-button");
+const drawMessage = $("draw-message");
+
 let currentUser = null;
 let exchanges = [];
 let participants = [];
@@ -185,8 +189,11 @@ async function loadExchanges() {
     exchangeList.innerHTML = "<p>Aún no tienes intercambios.</p>";
     participantExchange.innerHTML = '<option value="">Primero crea un intercambio</option>';
     restrictionExchange.innerHTML = '<option value="">Primero crea un intercambio</option>';
+    drawExchange.innerHTML = '<option value="">Primero crea un intercambio</option>';
     participantList.innerHTML = "";
     restrictionList.innerHTML = "";
+    drawButton.disabled = true;
+    message(drawMessage, "Primero crea un intercambio.");
     return;
   }
 
@@ -211,6 +218,7 @@ async function loadExchanges() {
 
   const selectedParticipant = participantExchange.value;
   const selectedRestriction = restrictionExchange.value;
+  const selectedDraw = drawExchange.value;
 
   const options =
     '<option value="">Selecciona un intercambio</option>' +
@@ -220,6 +228,7 @@ async function loadExchanges() {
 
   participantExchange.innerHTML = options;
   restrictionExchange.innerHTML = options;
+  drawExchange.innerHTML = options;
 
   if (selectedParticipant && exchanges.some(e => e.id === selectedParticipant)) {
     participantExchange.value = selectedParticipant;
@@ -229,7 +238,12 @@ async function loadExchanges() {
     restrictionExchange.value = selectedRestriction;
   }
 
+  if (selectedDraw && exchanges.some(e => e.id === selectedDraw)) {
+    drawExchange.value = selectedDraw;
+  }
+
   await loadParticipants();
+  await refreshDrawStatus();
 
   if (restrictionExchange.value) {
     await loadRestrictions();
@@ -588,6 +602,114 @@ restrictionList.addEventListener("change", async event => {
   updateRestrictionDisplay(personId, otherId);
 
   message(restrictionMessage, "Restricción actualizada correctamente.");
+});
+
+// REALIZAR SORTEO
+
+drawExchange.addEventListener("change", refreshDrawStatus);
+
+async function refreshDrawStatus() {
+  const intercambioId = drawExchange.value;
+
+  if (!intercambioId) {
+    drawButton.disabled = true;
+    drawButton.textContent = "Realizar sorteo";
+    message(drawMessage, "Selecciona un intercambio para continuar.");
+    return;
+  }
+
+  drawButton.disabled = true;
+  message(drawMessage, "Verificando el estado del sorteo...");
+
+  const { data, error } = await db
+    .from("asignaciones")
+    .select("id")
+    .eq("intercambio_id", intercambioId)
+    .limit(1);
+
+  if (error) {
+    console.error(error);
+    message(
+      drawMessage,
+      "No se pudo verificar si el sorteo ya fue realizado. Intenta nuevamente.",
+      true
+    );
+    return;
+  }
+
+  if (data && data.length > 0) {
+    message(drawMessage, "Este intercambio ya tiene un sorteo realizado. No se puede repetir.");
+    drawButton.disabled = true;
+    drawButton.textContent = "Sorteo realizado";
+    return;
+  }
+
+  drawButton.disabled = false;
+  drawButton.textContent = "Realizar sorteo";
+  message(drawMessage, "Aún no se ha realizado el sorteo. Puedes continuar cuando estés listo.");
+}
+
+drawButton.addEventListener("click", async () => {
+  const intercambioId = drawExchange.value;
+
+  if (!currentUser || !intercambioId) {
+    message(drawMessage, "Selecciona un intercambio.", true);
+    return;
+  }
+
+  const selectedExchange = exchanges.find(exchange => exchange.id === intercambioId);
+
+  if (!selectedExchange) {
+    message(drawMessage, "No se encontró el intercambio seleccionado.", true);
+    return;
+  }
+
+  const confirmed = window.confirm(
+    `¿Estás seguro de realizar el sorteo de "${selectedExchange.nombre}"?\n\n` +
+    "Esta acción asignará un destinatario a cada participante y no se podrá repetir."
+  );
+
+  if (!confirmed) return;
+
+  drawButton.disabled = true;
+  message(drawMessage, "Realizando el sorteo. Por favor espera...");
+
+  const { data, error } = await db.rpc("realizar_sorteo", {
+    p_intercambio_id: intercambioId
+  });
+
+  if (error) {
+    console.error(error);
+    drawButton.disabled = false;
+
+    const detail = error.message || "Ocurrió un error inesperado.";
+
+    if (detail.includes("No existe una combinación posible")) {
+      message(
+        drawMessage,
+        "No se pudo realizar el sorteo: las restricciones actuales no permiten una combinación válida. Revisa las restricciones e inténtalo nuevamente.",
+        true
+      );
+    } else if (detail.includes("ya tiene asignaciones")) {
+      message(
+        drawMessage,
+        "Este intercambio ya tiene un sorteo realizado. No se puede repetir.",
+        true
+      );
+      drawButton.disabled = true;
+      drawButton.textContent = "Sorteo realizado";
+    } else {
+      message(drawMessage, "No se pudo realizar el sorteo: " + detail, true);
+    }
+    return;
+  }
+
+  drawButton.textContent = "Sorteo realizado";
+  drawButton.disabled = true;
+  message(
+    drawMessage,
+    `¡Sorteo realizado correctamente! Se asignaron ${data} participantes.`
+  );
 });
 
 // INICIO DE LA APLICACIÓN
