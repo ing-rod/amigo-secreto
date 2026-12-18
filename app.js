@@ -793,26 +793,48 @@ function bindShareControls() {
     }
   });
   shareList.addEventListener("click", async event => {
-    const share = event.target.closest("button[data-share-index]");
-    const copy = event.target.closest("button[data-copy-index]");
-    if (share) {
-      const row = preparedMessages[Number(share.dataset.shareIndex)];
-      if (!row) return;
-      const phone = normalizeWhatsapp(row.whatsapp);
-      const url = `https://wa.me/${phone}?text=${encodeURIComponent(row.mensaje)}`;
-      window.open(url, "_blank", "noopener,noreferrer");
+  const share = event.target.closest("button[data-share-index]");
+  const copy = event.target.closest("button[data-copy-index]");
+
+  const index = share
+    ? Number(share.dataset.shareIndex)
+    : copy
+      ? Number(copy.dataset.copyIndex)
+      : -1;
+
+  if (index < 0) return;
+
+  const row = preparedMessages[index];
+  if (!row) return;
+
+  const codeMatch = row.mensaje.match(/[?&]codigo=([A-F0-9]{32})/i);
+
+  if (!codeMatch) {
+    message(shareMessage, "No se encontró el enlace privado.", true);
+    return;
+  }
+
+  const mensajeCompleto =
+    `¡Hola, ${row.nombre}! Ya está listo tu resultado de Amigo Secreto. ` +
+    `Consulta quién te tocó en este enlace privado: ` +
+    `https://ing-rod.github.io/amigo-secreto/?codigo=${codeMatch[1]} ` +
+    `¡Guarda el secreto!`;
+
+  if (share) {
+    const phone = normalizeWhatsapp(row.whatsapp);
+    const url = `https://wa.me/${phone}?text=${encodeURIComponent(mensajeCompleto)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
+  if (copy) {
+    try {
+      await navigator.clipboard.writeText(mensajeCompleto);
+      message(shareMessage, `Mensaje de ${row.nombre} copiado correctamente.`);
+    } catch {
+      message(shareMessage, "No se pudo copiar el mensaje.", true);
     }
-    if (copy) {
-      const row = preparedMessages[Number(copy.dataset.copyIndex)];
-      if (!row) return;
-      try {
-        await navigator.clipboard.writeText(row.mensaje);
-        message(shareMessage, `Mensaje de ${row.nombre} copiado.`);
-      } catch {
-        message(shareMessage, "No se pudo copiar automáticamente. Usa Compartir por WhatsApp.", true);
-      }
-    }
-  });
+  }
+});
 }
 
 
