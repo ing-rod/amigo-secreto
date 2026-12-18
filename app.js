@@ -1,4 +1,3 @@
-
 const db = supabase.createClient(
   window.SUPABASE_URL,
   window.SUPABASE_PUBLISHABLE_KEY
@@ -33,6 +32,35 @@ const restrictionList = $("restriction-list");
 const drawExchange = $("draw-exchange");
 const drawButton = $("draw-button");
 const drawMessage = $("draw-message");
+
+// Área para compartir resultados sin mostrar las asignaciones.
+let shareExchange = $("share-exchange");
+let shareButton = $("share-button");
+let shareMessage = $("share-message");
+let shareList = $("share-list");
+let preparedMessages = [];
+
+function ensureShareSection() {
+  if (shareExchange && shareButton && shareMessage && shareList) return;
+  const anchor = drawExchange?.closest("section") || dashboardView;
+  if (!anchor) return;
+  const section = document.createElement("section");
+  section.className = "panel share-panel";
+  section.innerHTML = `
+    <h2>Compartir resultados por WhatsApp</h2>
+    <p>Prepara los mensajes privados para cada participante. No se mostrarán las asignaciones.</p>
+    <label for="share-exchange">Intercambio</label>
+    <select id="share-exchange"><option value="">Selecciona un intercambio</option></select>
+    <button id="share-button" type="button">Preparar mensajes</button>
+    <p id="share-message" aria-live="polite"></p>
+    <div id="share-list"></div>
+  `;
+  anchor.insertAdjacentElement("afterend", section);
+  shareExchange = $("share-exchange");
+  shareButton = $("share-button");
+  shareMessage = $("share-message");
+  shareList = $("share-list");
+}
 
 let currentUser = null;
 let exchanges = [];
@@ -189,11 +217,11 @@ async function loadExchanges() {
     exchangeList.innerHTML = "<p>Aún no tienes intercambios.</p>";
     participantExchange.innerHTML = '<option value="">Primero crea un intercambio</option>';
     restrictionExchange.innerHTML = '<option value="">Primero crea un intercambio</option>';
-    drawExchange.innerHTML = '<option value="">Primero crea un intercambio</option>';
+    if (drawExchange) drawExchange.innerHTML = '<option value="">Primero crea un intercambio</option>';
     participantList.innerHTML = "";
     restrictionList.innerHTML = "";
-    drawButton.disabled = true;
-    message(drawMessage, "Primero crea un intercambio.");
+    if (drawButton) drawButton.disabled = true;
+    if (drawMessage) message(drawMessage, "Primero crea un intercambio.");
     return;
   }
 
@@ -228,7 +256,10 @@ async function loadExchanges() {
 
   participantExchange.innerHTML = options;
   restrictionExchange.innerHTML = options;
-  drawExchange.innerHTML = options;
+  if (drawExchange) drawExchange.innerHTML = options;
+  ensureShareSection();
+  if (shareExchange) shareExchange.innerHTML = options;
+  bindShareControls();
 
   if (selectedParticipant && exchanges.some(e => e.id === selectedParticipant)) {
     participantExchange.value = selectedParticipant;
@@ -238,7 +269,7 @@ async function loadExchanges() {
     restrictionExchange.value = selectedRestriction;
   }
 
-  if (selectedDraw && exchanges.some(e => e.id === selectedDraw)) {
+  if (drawExchange && selectedDraw && exchanges.some(e => e.id === selectedDraw)) {
     drawExchange.value = selectedDraw;
   }
 
@@ -604,16 +635,17 @@ restrictionList.addEventListener("change", async event => {
   message(restrictionMessage, "Restricción actualizada correctamente.");
 });
 
+
 // REALIZAR SORTEO
 
-drawExchange.addEventListener("change", refreshDrawStatus);
+if (drawExchange) drawExchange.addEventListener("change", refreshDrawStatus);
 
 async function refreshDrawStatus() {
+  if (!drawExchange || !drawButton || !drawMessage) return;
   const intercambioId = drawExchange.value;
 
   if (!intercambioId) {
     drawButton.disabled = true;
-    drawButton.textContent = "Realizar sorteo";
     message(drawMessage, "Selecciona un intercambio para continuar.");
     return;
   }
@@ -649,7 +681,7 @@ async function refreshDrawStatus() {
   message(drawMessage, "Aún no se ha realizado el sorteo. Puedes continuar cuando estés listo.");
 }
 
-drawButton.addEventListener("click", async () => {
+if (drawButton) drawButton.addEventListener("click", async () => {
   const intercambioId = drawExchange.value;
 
   if (!currentUser || !intercambioId) {
@@ -665,7 +697,7 @@ drawButton.addEventListener("click", async () => {
   }
 
   const confirmed = window.confirm(
-    `¿Estás seguro de realizar el sorteo de "${selectedExchange.nombre}"?\n\n` +
+    `¿Estás seguro de realizar el sorteo de "${selectedExchange.nombre}"?\\n\\n` +
     "Esta acción asignará un destinatario a cada participante y no se podrá repetir."
   );
 
@@ -712,9 +744,186 @@ drawButton.addEventListener("click", async () => {
   );
 });
 
+
+// COMPARTIR RESULTADOS: el servidor prepara enlaces privados; la app nunca consulta ni muestra destinatarios.
+
+function normalizeWhatsapp(phone) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  return digits.length === 10 ? "52" + digits : digits;
+}
+
+function bindShareControls() {
+  ensureShareSection();
+  if (!shareButton || shareButton.dataset.bound === "yes") return;
+  shareButton.dataset.bound = "yes";
+  shareButton.addEventListener("click", async () => {
+    const intercambioId = shareExchange?.value;
+    if (!intercambioId) {
+      message(shareMessage, "Selecciona un intercambio.", true);
+      return;
+    }
+    shareButton.disabled = true;
+    shareList.innerHTML = "";
+    message(shareMessage, "Preparando enlaces privados...");
+    try {
+      const { data, error } = await db.rpc("preparar_mensajes_whatsapp", {
+        p_intercambio_id: intercambioId
+      });
+      if (error) throw error;
+      preparedMessages = (data || []).filter(row => row.whatsapp && row.mensaje);
+      if (!preparedMessages.length) {
+        message(shareMessage, "No hay mensajes disponibles. Verifica que todos tengan WhatsApp registrado y que el sorteo esté realizado.", true);
+        return;
+      }
+      shareList.innerHTML = preparedMessages.map((row, index) => {
+        const phone = normalizeWhatsapp(row.whatsapp);
+        return `<article class="exchange-card participant-card">
+          <h3>${escapeHTML(row.nombre)}</h3>
+          <p><strong>WhatsApp:</strong> ${escapeHTML(row.whatsapp)}</p>
+          <button type="button" data-share-index="${index}" ${phone.length < 10 ? "disabled" : ""}>Compartir por WhatsApp</button>
+          <button type="button" data-copy-index="${index}">Copiar mensaje</button>
+        </article>`;
+      }).join("");
+      message(shareMessage, `Listo. Hay ${preparedMessages.length} mensajes privados preparados.`);
+    } catch (error) {
+      console.error(error);
+      message(shareMessage, "No se pudieron preparar los mensajes: " + (error.message || "Error inesperado"), true);
+    } finally {
+      shareButton.disabled = false;
+    }
+  });
+  shareList.addEventListener("click", async event => {
+    const share = event.target.closest("button[data-share-index]");
+    const copy = event.target.closest("button[data-copy-index]");
+    if (share) {
+      const row = preparedMessages[Number(share.dataset.shareIndex)];
+      if (!row) return;
+      const phone = normalizeWhatsapp(row.whatsapp);
+      const url = `https://wa.me/${phone}?text=${encodeURIComponent(row.mensaje)}`;
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+    if (copy) {
+      const row = preparedMessages[Number(copy.dataset.copyIndex)];
+      if (!row) return;
+      try {
+        await navigator.clipboard.writeText(row.mensaje);
+        message(shareMessage, `Mensaje de ${row.nombre} copiado.`);
+      } catch {
+        message(shareMessage, "No se pudo copiar automáticamente. Usa Compartir por WhatsApp.", true);
+      }
+    }
+  });
+}
+
+
+// ENLACE PRIVADO: el código viene oculto en la URL y se consulta automáticamente.
+
+async function handlePrivateResultLink() {
+  const params = new URLSearchParams(window.location.search);
+  const code = (params.get("codigo") || "").trim().toUpperCase();
+  if (!code) return false;
+
+  document.body.innerHTML = `
+    <main class="container" style="max-width:620px;margin:8vh auto;padding:24px;text-align:center">
+      <section class="exchange-card" style="padding:32px">
+        <h1>Tu Amigo Secreto</h1>
+        <p id="private-result-message">Consultando tu resultado...</p>
+        <div id="private-result-card" hidden>
+          <p>Te toca regalarle a:</p>
+          <h2 id="private-result-name" style="font-size:2rem"></h2>
+          <p>¡Guarda el secreto!</p>
+        </div>
+      </section>
+    </main>`;
+
+  const status = $("private-result-message");
+  if (!/^[A-F0-9]{32}$/.test(code)) {
+    status.textContent = "Este enlace no es válido. Solicita uno nuevo a quien organiza el intercambio.";
+    return true;
+  }
+  try {
+    const { data, error } = await db.rpc("consultar_resultado", { p_codigo: code });
+    if (error) throw error;
+    if (!data || !data.length || !data[0].destinatario) {
+      status.textContent = "No se encontró tu resultado. Solicita que te compartan nuevamente el enlace.";
+      return true;
+    }
+    $("private-result-name").textContent = data[0].destinatario;
+    $("private-result-card").hidden = false;
+    status.textContent = "¡Tu resultado está listo!";
+  } catch (error) {
+    console.error(error);
+    status.textContent = "No se pudo consultar el resultado. Intenta nuevamente más tarde.";
+  }
+  return true;
+}
+
+
+// CONSULTA PRIVADA DEL RESULTADO
+
+const resultForm = $("result-form");
+const participantCode = $("participant-code");
+const resultButton = $("result-button");
+const resultMessage = $("result-message");
+const resultCard = $("result-card");
+const resultName = $("result-name");
+
+if (resultForm && participantCode && resultButton && resultMessage && resultCard && resultName) {
+  resultForm.addEventListener("submit", async event => {
+    event.preventDefault();
+
+    const code = participantCode.value.trim().toUpperCase();
+    resultCard.hidden = true;
+    resultName.textContent = "";
+
+    if (!/^[A-F0-9]{32}$/.test(code)) {
+      message(resultMessage, "Escribe el código de acceso completo de 32 caracteres.", true);
+      return;
+    }
+
+    resultButton.disabled = true;
+    message(resultMessage, "Consultando tu resultado...");
+
+    try {
+      const { data, error } = await db.rpc("consultar_resultado", {
+        p_codigo: code
+      });
+
+      if (error) {
+        console.error(error);
+        message(resultMessage, "No se pudo consultar el resultado. Intenta nuevamente.", true);
+        return;
+      }
+
+      if (!data || data.length === 0 || !data[0].destinatario) {
+        message(resultMessage, "El código no es válido. Revisa que lo hayas escrito correctamente.", true);
+        return;
+      }
+
+      resultName.textContent = data[0].destinatario;
+      resultCard.hidden = false;
+      message(resultMessage, "¡Este es tu amigo secreto!");
+    } catch (error) {
+      console.error(error);
+      message(resultMessage, "Ocurrió un problema al consultar el resultado. Intenta nuevamente.", true);
+    } finally {
+      resultButton.disabled = false;
+    }
+  });
+
+  participantCode.addEventListener("input", () => {
+    resultCard.hidden = true;
+    resultName.textContent = "";
+    message(resultMessage, "");
+  });
+}
+
+
 // INICIO DE LA APLICACIÓN
 
 async function initializeApp() {
+  if (await handlePrivateResultLink()) return;
+  bindShareControls();
   const { data, error } = await db.auth.getSession();
 
   if (error || !data.session) {
@@ -736,60 +945,3 @@ db.auth.onAuthStateChange((event, session) => {
 });
 
 initializeApp();
-
-// CONSULTA PRIVADA DEL RESULTADO
-
-const resultForm = document.getElementById("result-form");
-const participantCode = document.getElementById("participant-code");
-const resultButton = document.getElementById("result-button");
-const resultMessage = document.getElementById("result-message");
-const resultCard = document.getElementById("result-card");
-const resultName = document.getElementById("result-name");
-
-if (resultForm) {
-  resultForm.addEventListener("submit", async event => {
-    event.preventDefault();
-
-    const codigo = participantCode.value.trim().toUpperCase();
-
-    if (!codigo) {
-      message(resultMessage, "Escribe tu código de acceso.", true);
-      return;
-    }
-
-    resultButton.disabled = true;
-    resultCard.hidden = true;
-    message(resultMessage, "Consultando tu resultado...");
-
-    try {
-      const { data, error } = await db.rpc("consultar_resultado", {
-        p_codigo: codigo
-      });
-
-      if (error) {
-        console.error(error);
-        message(resultMessage, "No fue posible consultar el resultado. Inténtalo nuevamente.", true);
-        return;
-      }
-
-      if (!data || data.length === 0) {
-        message(resultMessage, "El código no es válido. Verifica que lo hayas escrito correctamente.", true);
-        return;
-      }
-
-      resultName.textContent = data[0].destinatario;
-      resultCard.hidden = false;
-      message(resultMessage, "");
-    } catch (error) {
-      console.error(error);
-      message(resultMessage, "Ocurrió un error al consultar el resultado.", true);
-    } finally {
-      resultButton.disabled = false;
-    }
-  });
-
-  participantCode.addEventListener("input", () => {
-    resultCard.hidden = true;
-    message(resultMessage, "");
-  });
-}
