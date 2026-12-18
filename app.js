@@ -61,7 +61,89 @@ function ensureShareSection() {
   shareMessage = $("share-message");
   shareList = $("share-list");
 }
+let organizerWishlistExchange = null;
+let organizerWishlistContent = null;
 
+function ensureOrganizerWishlistSection() {
+  if (organizerWishlistExchange) return;
+
+  const section = document.createElement("section");
+  section.className = "panel";
+  section.innerHTML = `
+    <h2>Listas de deseos de los participantes</h2>
+    <label for="organizer-wishlist-exchange">Intercambio</label>
+    <select id="organizer-wishlist-exchange">
+      <option value="">Selecciona un intercambio</option>
+    </select>
+    <div id="organizer-wishlist-content"></div>
+  `;
+
+  dashboardView.appendChild(section);
+
+  organizerWishlistExchange = $("organizer-wishlist-exchange");
+  organizerWishlistContent = $("organizer-wishlist-content");
+
+  organizerWishlistExchange.addEventListener("change", loadOrganizerWishlists);
+}
+
+async function loadOrganizerWishlists() {
+  const exchangeId = organizerWishlistExchange.value;
+
+  if (!exchangeId) {
+    organizerWishlistContent.innerHTML = "";
+    return;
+  }
+
+  organizerWishlistContent.innerHTML = "<p>Cargando listas...</p>";
+
+  const { data: people, error: peopleError } = await db
+    .from("participantes")
+    .select("id, nombre")
+    .eq("intercambio_id", exchangeId);
+
+  if (peopleError) {
+    organizerWishlistContent.textContent = peopleError.message;
+    return;
+  }
+
+  if (!people || people.length === 0) {
+    organizerWishlistContent.innerHTML = "<p>No hay participantes.</p>";
+    return;
+  }
+
+  const ids = people.map(person => person.id);
+
+  const { data: wishes, error: wishesError } = await db
+    .from("listas_deseos")
+    .select("id, participante_id, articulo, enlace, notas")
+    .in("participante_id", ids);
+
+  if (wishesError) {
+    organizerWishlistContent.textContent = wishesError.message;
+    return;
+  }
+
+  organizerWishlistContent.innerHTML = people.map(person => {
+    const items = (wishes || []).filter(
+      wish => wish.participante_id === person.id
+    );
+
+    return `
+      <article class="exchange-card">
+        <h3>${escapeHTML(person.nombre)}</h3>
+        ${
+          items.length
+            ? items.map(wish => `
+                <p><strong>${escapeHTML(wish.articulo)}</strong></p>
+                ${wish.enlace ? `<p><a href="${escapeHTML(wish.enlace)}" target="_blank" rel="noopener">Ver enlace</a></p>` : ""}
+                ${wish.notas ? `<p>${escapeHTML(wish.notas)}</p>` : ""}
+              `).join("")
+            : "<p>Sin deseos registrados.</p>"
+        }
+      </article>
+    `;
+  }).join("");
+}
 let currentUser = null;
 let exchanges = [];
 let participants = [];
@@ -260,7 +342,9 @@ async function loadExchanges() {
   ensureShareSection();
   if (shareExchange) shareExchange.innerHTML = options;
   bindShareControls();
+ensureOrganizerWishlistSection();
 
+if (organizerWishlistExchange) organizerWishlistExchange.innerHTML = options;
   if (selectedParticipant && exchanges.some(e => e.id === selectedParticipant)) {
     participantExchange.value = selectedParticipant;
   }
@@ -283,6 +367,7 @@ async function loadExchanges() {
       "<p class='muted'>Selecciona un intercambio para ver sus participantes.</p>";
   }
 }
+
 
 // PARTICIPANTES
 
