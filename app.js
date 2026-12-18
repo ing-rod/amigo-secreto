@@ -847,6 +847,7 @@ campoTemporal.remove();      message(shareMessage, `Mensaje de ${row.nombre} cop
 
 // ENLACE PRIVADO: el código viene oculto en la URL y se consulta automáticamente.
 
+
 async function handlePrivateResultLink() {
   const params = new URLSearchParams(window.location.search);
   const code = (params.get("codigo") || "").trim().toUpperCase();
@@ -857,43 +858,45 @@ async function handlePrivateResultLink() {
       <section class="exchange-card" style="padding:32px">
         <h1>Tu Amigo Secreto</h1>
         <p id="private-result-message">Consultando tu resultado...</p>
-   <div id="private-result-card" hidden>
-  <h2 id="private-participant-name"></h2>
 
-  <p>Te toca regalarle a:</p>
-  <h2 id="private-result-name" style="font-size:2rem"></h2>
+        <div id="private-result-card" hidden>
+          <h2 id="private-participant-name"></h2>
+          <p>Te toca regalarle a:</p>
+          <h2 id="private-result-name" style="font-size:2rem"></h2>
+          <p id="private-event-date"></p>
+          <p id="private-budget"></p>
+          <p>¡Guarda el secreto!</p>
 
-  <p id="private-event-date"></p>
-  <p id="private-budget"></p>
-  <p>¡Guarda el secreto!</p>
+          <hr>
 
-  <hr>
+          <section>
+            <h2>Mi lista de deseos 🎁</h2>
+            <p>Agrega los regalos que te gustaría recibir.</p>
 
-  <section id="my-wishlist-section">
-    <h2>Mi lista de deseos 🎁</h2>
-    <p>Agrega los regalos que te gustaría recibir.</p>
+            <div id="wishlist-form">
+              <input id="wishlist-article" type="text"
+                placeholder="¿Qué regalo te gustaría?">
+              <input id="wishlist-link" type="url"
+                placeholder="Enlace del producto (opcional)">
+              <textarea id="wishlist-notes"
+                placeholder="Detalles adicionales (opcional)"></textarea>
+              <button id="wishlist-save" type="button">Agregar a mi lista</button>
+              <button id="wishlist-cancel" type="button" hidden>Cancelar edición</button>
+            </div>
 
-    <div id="wishlist-form">
-      <input id="wishlist-article" type="text" placeholder="¿Qué regalo te gustaría?">
-      <input id="wishlist-link" type="url" placeholder="Enlace del producto (opcional)">
-      <textarea id="wishlist-notes" placeholder="Detalles adicionales (opcional)"></textarea>
-      <button id="wishlist-save" type="button">Agregar a mi lista</button>
-      <button id="wishlist-cancel" type="button" hidden>Cancelar edición</button>
-    </div>
+            <p id="wishlist-message"></p>
+            <div id="my-wishlist-items"></div>
+          </section>
 
-    <div id="wishlist-message"></div>
-    <div id="my-wishlist-items"></div>
-  </section>
+          <hr>
 
-  <hr>
-
-  <section id="recipient-wishlist-section">
-    <h2>Lista de deseos de mi Amigo Secreto</h2>
-    <div id="recipient-wishlist-items">
-      <p>Consultando lista de deseos...</p>
-    </div>
-  </section>
-</div>
+          <section>
+            <h2>Lista de deseos de mi Amigo Secreto</h2>
+            <div id="recipient-wishlist-items">
+              <p>Consultando lista de deseos...</p>
+            </div>
+          </section>
+        </div>
       </section>
     </main>`;
 
@@ -912,13 +915,15 @@ async function handlePrivateResultLink() {
     if (error) throw error;
 
     if (!data || !data.length || !data[0].destinatario) {
-      status.textContent = "No se encontró tu resultado. Solicita que te compartan nuevamente el enlace.";
+      status.textContent = "No se encontró tu resultado. Solicita nuevamente tu enlace.";
       return true;
     }
 
     const resultado = data[0];
 
-    $("private-participant-name").textContent = `¡Hola, ${resultado.participante}!`;
+    $("private-participant-name").textContent =
+      `¡Hola, ${resultado.participante}!`;
+
     $("private-result-name").textContent = resultado.destinatario;
 
     const fecha = new Date(resultado.fecha_evento + "T12:00:00");
@@ -932,12 +937,167 @@ async function handlePrivateResultLink() {
       });
 
     $("private-budget").textContent =
-      "Presupuesto: " +
-      resultado.moneda + " " +
+      "Presupuesto: " + resultado.moneda + " " +
       Number(resultado.presupuesto).toLocaleString("es-MX");
 
     $("private-result-card").hidden = false;
     status.textContent = "¡Tu resultado está listo!";
+
+    let editingId = null;
+
+    const articleInput = $("wishlist-article");
+    const linkInput = $("wishlist-link");
+    const notesInput = $("wishlist-notes");
+    const saveButton = $("wishlist-save");
+    const cancelButton = $("wishlist-cancel");
+    const wishlistMessage = $("wishlist-message");
+    const myItems = $("my-wishlist-items");
+    const recipientItems = $("recipient-wishlist-items");
+
+    async function loadMyWishlist() {
+      myItems.textContent = "Cargando tu lista...";
+
+      const { data, error } = await db.rpc("consultar_mis_deseos", {
+        p_codigo: code
+      });
+
+      if (error) {
+        console.error(error);
+        myItems.textContent = "No se pudo cargar tu lista.";
+        return;
+      }
+
+      if (!data || !data.length) {
+        myItems.textContent = "Todavía no has agregado deseos.";
+        return;
+      }
+
+      myItems.innerHTML = data.map(item => `
+        <article class="exchange-card" style="padding:12px;margin-top:12px;text-align:left">
+          <strong>${escapeHTML(item.articulo)}</strong>
+          ${item.enlace ? `<p><a href="${escapeHTML(item.enlace)}" target="_blank" rel="noopener noreferrer">Ver producto</a></p>` : ""}
+          ${item.notas ? `<p>${escapeHTML(item.notas)}</p>` : ""}
+          <button type="button" data-edit="${escapeHTML(item.id)}">Editar</button>
+          <button type="button" data-delete="${escapeHTML(item.id)}">Eliminar</button>
+        </article>
+      `).join("");
+
+      myItems._wishlistData = data;
+    }
+
+    async function loadRecipientWishlist() {
+      recipientItems.textContent = "Cargando lista de deseos...";
+
+      const { data, error } = await db.rpc("consultar_deseos_destinatario", {
+        p_codigo: code
+      });
+
+      if (error) {
+        console.error(error);
+        recipientItems.textContent = "No se pudo consultar la lista.";
+        return;
+      }
+
+      if (!data || !data.length) {
+        recipientItems.textContent = "Tu Amigo Secreto todavía no ha agregado deseos.";
+        return;
+      }
+
+      recipientItems.innerHTML = data.map(item => `
+        <article class="exchange-card" style="padding:12px;margin-top:12px;text-align:left">
+          <strong>${escapeHTML(item.articulo)}</strong>
+          ${item.enlace ? `<p><a href="${escapeHTML(item.enlace)}" target="_blank" rel="noopener noreferrer">Ver producto</a></p>` : ""}
+          ${item.notas ? `<p>${escapeHTML(item.notas)}</p>` : ""}
+        </article>
+      `).join("");
+    }
+
+    function resetWishlistForm() {
+      editingId = null;
+      articleInput.value = "";
+      linkInput.value = "";
+      notesInput.value = "";
+      saveButton.textContent = "Agregar a mi lista";
+      cancelButton.hidden = true;
+    }
+
+    saveButton.addEventListener("click", async () => {
+      const articulo = articleInput.value.trim();
+
+      if (!articulo) {
+        wishlistMessage.textContent = "Escribe qué regalo te gustaría recibir.";
+        return;
+      }
+
+      saveButton.disabled = true;
+      wishlistMessage.textContent = "Guardando...";
+
+      const { error } = await db.rpc("guardar_deseo", {
+        p_codigo: code,
+        p_articulo: articulo,
+        p_enlace: linkInput.value.trim() || null,
+        p_notas: notesInput.value.trim() || null,
+        p_deseo_id: editingId
+      });
+
+      saveButton.disabled = false;
+
+      if (error) {
+        console.error(error);
+        wishlistMessage.textContent = "No se pudo guardar el deseo.";
+        return;
+      }
+
+      resetWishlistForm();
+      wishlistMessage.textContent = "¡Deseo guardado correctamente!";
+      await loadMyWishlist();
+    });
+
+    cancelButton.addEventListener("click", resetWishlistForm);
+
+    myItems.addEventListener("click", async event => {
+      const editButton = event.target.closest("[data-edit]");
+      const deleteButton = event.target.closest("[data-delete]");
+
+      if (editButton) {
+        const item = (myItems._wishlistData || []).find(
+          wish => wish.id === editButton.dataset.edit
+        );
+
+        if (!item) return;
+
+        editingId = item.id;
+        articleInput.value = item.articulo || "";
+        linkInput.value = item.enlace || "";
+        notesInput.value = item.notas || "";
+        saveButton.textContent = "Guardar cambios";
+        cancelButton.hidden = false;
+        wishlistMessage.textContent = "Editando deseo...";
+      }
+
+      if (deleteButton) {
+        if (!confirm("¿Quieres eliminar este deseo?")) return;
+
+        const { error } = await db.rpc("eliminar_deseo", {
+          p_codigo: code,
+          p_deseo_id: deleteButton.dataset.delete
+        });
+
+        if (error) {
+          console.error(error);
+          wishlistMessage.textContent = "No se pudo eliminar el deseo.";
+          return;
+        }
+
+        wishlistMessage.textContent = "Deseo eliminado.";
+        await loadMyWishlist();
+      }
+    });
+
+    await Promise.all([
+      loadMyWishlist(),
+      loadRecipientWishlist()
+    ]);
 
   } catch (error) {
     console.error(error);
@@ -946,6 +1106,7 @@ async function handlePrivateResultLink() {
 
   return true;
 }
+
 
 
 // CONSULTA PRIVADA DEL RESULTADO
