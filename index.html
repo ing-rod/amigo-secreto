@@ -26,6 +26,37 @@
       <p class="lead">Organiza tus intercambios, invita a tus participantes y deja que comiencen las sorpresas.</p>
     </section>
 
+    <!-- CONSULTA PRIVADA DEL PARTICIPANTE -->
+    <section class="login-card" id="result-view">
+      <div class="card-symbol">✧</div>
+      <h2>Descubre tu amigo secreto</h2>
+      <p class="muted">Escribe el código privado que recibiste para descubrir a quién te toca regalar.</p>
+
+      <form id="result-form">
+        <label for="participant-code">Tu código privado</label>
+        <input
+          id="participant-code"
+          type="text"
+          maxlength="32"
+          minlength="32"
+          pattern="[A-Fa-f0-9]{32}"
+          placeholder="Escribe tu código de 32 caracteres"
+          autocomplete="off"
+          required
+        >
+        <button type="submit" id="result-button">Descubrir mi amigo secreto</button>
+      </form>
+
+      <p id="result-message" class="message" role="status" aria-live="polite"></p>
+
+      <article id="result-card" class="exchange-card hidden" hidden>
+        <p class="eyebrow">TU AMIGO SECRETO ES</p>
+        <h2 id="result-name"></h2>
+        <p class="muted">¡Prepara una sorpresa especial!</p>
+      </article>
+    </section>
+
+    <!-- ACCESO DEL ORGANIZADOR -->
     <section class="login-card" id="login-view">
       <div class="card-symbol">✧</div>
       <h2 id="login-title">Acceso del organizador</h2>
@@ -122,10 +153,8 @@
         </div>
       </section>
 
-      <!-- RESTRICCIONES -->
       <section class="create-card restriction-card">
         <h3>Restricciones del sorteo</h3>
-
         <p class="muted">
           Selecciona a cada participante y marca a quién no puede sacar.
           Las restricciones se aplicarán en ambos sentidos.
@@ -143,24 +172,16 @@
         </div>
       </section>
 
-      <!-- REALIZAR SORTEO -->
       <section class="create-card draw-card">
         <h3>Realizar sorteo</h3>
-
-        <p class="muted">
-          Cuando hayas registrado a todos los participantes y configurado
-          las restricciones, podrás realizar el sorteo.
-        </p>
+        <p class="muted">Cuando hayas registrado a todos los participantes y configurado las restricciones, podrás realizar el sorteo.</p>
 
         <label for="draw-exchange">Intercambio</label>
         <select id="draw-exchange" required>
           <option value="">Selecciona un intercambio</option>
         </select>
 
-        <button type="button" id="draw-button">
-          Realizar sorteo
-        </button>
-
+        <button type="button" id="draw-button">Realizar sorteo</button>
         <p id="draw-message" class="message" role="status" aria-live="polite"></p>
       </section>
 
