@@ -858,32 +858,63 @@ async function handlePrivateResultLink() {
         <h1>Tu Amigo Secreto</h1>
         <p id="private-result-message">Consultando tu resultado...</p>
         <div id="private-result-card" hidden>
+          <h2 id="private-participant-name"></h2>
           <p>Te toca regalarle a:</p>
           <h2 id="private-result-name" style="font-size:2rem"></h2>
+          <p id="private-event-date"></p>
+          <p id="private-budget"></p>
           <p>¡Guarda el secreto!</p>
         </div>
       </section>
     </main>`;
 
   const status = $("private-result-message");
+
   if (!/^[A-F0-9]{32}$/.test(code)) {
     status.textContent = "Este enlace no es válido. Solicita uno nuevo a quien organiza el intercambio.";
     return true;
   }
+
   try {
-    const { data, error } = await db.rpc("consultar_resultado", { p_codigo: code });
+    const { data, error } = await db.rpc("consultar_resultado", {
+      p_codigo: code
+    });
+
     if (error) throw error;
+
     if (!data || !data.length || !data[0].destinatario) {
       status.textContent = "No se encontró tu resultado. Solicita que te compartan nuevamente el enlace.";
       return true;
     }
-    $("private-result-name").textContent = data[0].destinatario;
+
+    const resultado = data[0];
+
+    $("private-participant-name").textContent = `¡Hola, ${resultado.participante}!`;
+    $("private-result-name").textContent = resultado.destinatario;
+
+    const fecha = new Date(resultado.fecha_evento + "T12:00:00");
+
+    $("private-event-date").textContent =
+      "Fecha del intercambio: " +
+      fecha.toLocaleDateString("es-MX", {
+        day: "numeric",
+        month: "long",
+        year: "numeric"
+      });
+
+    $("private-budget").textContent =
+      "Presupuesto: " +
+      resultado.moneda + " " +
+      Number(resultado.presupuesto).toLocaleString("es-MX");
+
     $("private-result-card").hidden = false;
     status.textContent = "¡Tu resultado está listo!";
+
   } catch (error) {
     console.error(error);
     status.textContent = "No se pudo consultar el resultado. Intenta nuevamente más tarde.";
   }
+
   return true;
 }
 
