@@ -828,8 +828,15 @@ function bindShareControls() {
 
   if (copy) {
     try {
-      await navigator.clipboard.writeText(mensajeCompleto);
-      message(shareMessage, `Mensaje de ${row.nombre} copiado correctamente.`);
+const campoTemporal = document.createElement("textarea");
+campoTemporal.value = mensajeCompleto;
+campoTemporal.style.position = "fixed";
+campoTemporal.style.left = "-9999px";
+document.body.appendChild(campoTemporal);
+campoTemporal.focus();
+campoTemporal.select();
+document.execCommand("copy");
+campoTemporal.remove();      message(shareMessage, `Mensaje de ${row.nombre} copiado correctamente.`);
     } catch {
       message(shareMessage, "No se pudo copiar el mensaje.", true);
     }
