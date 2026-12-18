@@ -857,14 +857,43 @@ async function handlePrivateResultLink() {
       <section class="exchange-card" style="padding:32px">
         <h1>Tu Amigo Secreto</h1>
         <p id="private-result-message">Consultando tu resultado...</p>
-        <div id="private-result-card" hidden>
-          <h2 id="private-participant-name"></h2>
-          <p>Te toca regalarle a:</p>
-          <h2 id="private-result-name" style="font-size:2rem"></h2>
-          <p id="private-event-date"></p>
-          <p id="private-budget"></p>
-          <p>¡Guarda el secreto!</p>
-        </div>
+   <div id="private-result-card" hidden>
+  <h2 id="private-participant-name"></h2>
+
+  <p>Te toca regalarle a:</p>
+  <h2 id="private-result-name" style="font-size:2rem"></h2>
+
+  <p id="private-event-date"></p>
+  <p id="private-budget"></p>
+  <p>¡Guarda el secreto!</p>
+
+  <hr>
+
+  <section id="my-wishlist-section">
+    <h2>Mi lista de deseos 🎁</h2>
+    <p>Agrega los regalos que te gustaría recibir.</p>
+
+    <div id="wishlist-form">
+      <input id="wishlist-article" type="text" placeholder="¿Qué regalo te gustaría?">
+      <input id="wishlist-link" type="url" placeholder="Enlace del producto (opcional)">
+      <textarea id="wishlist-notes" placeholder="Detalles adicionales (opcional)"></textarea>
+      <button id="wishlist-save" type="button">Agregar a mi lista</button>
+      <button id="wishlist-cancel" type="button" hidden>Cancelar edición</button>
+    </div>
+
+    <div id="wishlist-message"></div>
+    <div id="my-wishlist-items"></div>
+  </section>
+
+  <hr>
+
+  <section id="recipient-wishlist-section">
+    <h2>Lista de deseos de mi Amigo Secreto</h2>
+    <div id="recipient-wishlist-items">
+      <p>Consultando lista de deseos...</p>
+    </div>
+  </section>
+</div>
       </section>
     </main>`;
 
