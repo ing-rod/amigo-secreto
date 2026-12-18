@@ -736,3 +736,60 @@ db.auth.onAuthStateChange((event, session) => {
 });
 
 initializeApp();
+
+// CONSULTA PRIVADA DEL RESULTADO
+
+const resultForm = document.getElementById("result-form");
+const participantCode = document.getElementById("participant-code");
+const resultButton = document.getElementById("result-button");
+const resultMessage = document.getElementById("result-message");
+const resultCard = document.getElementById("result-card");
+const resultName = document.getElementById("result-name");
+
+if (resultForm) {
+  resultForm.addEventListener("submit", async event => {
+    event.preventDefault();
+
+    const codigo = participantCode.value.trim().toUpperCase();
+
+    if (!codigo) {
+      message(resultMessage, "Escribe tu código de acceso.", true);
+      return;
+    }
+
+    resultButton.disabled = true;
+    resultCard.hidden = true;
+    message(resultMessage, "Consultando tu resultado...");
+
+    try {
+      const { data, error } = await db.rpc("consultar_resultado", {
+        p_codigo: codigo
+      });
+
+      if (error) {
+        console.error(error);
+        message(resultMessage, "No fue posible consultar el resultado. Inténtalo nuevamente.", true);
+        return;
+      }
+
+      if (!data || data.length === 0) {
+        message(resultMessage, "El código no es válido. Verifica que lo hayas escrito correctamente.", true);
+        return;
+      }
+
+      resultName.textContent = data[0].destinatario;
+      resultCard.hidden = false;
+      message(resultMessage, "");
+    } catch (error) {
+      console.error(error);
+      message(resultMessage, "Ocurrió un error al consultar el resultado.", true);
+    } finally {
+      resultButton.disabled = false;
+    }
+  });
+
+  participantCode.addEventListener("input", () => {
+    resultCard.hidden = true;
+    message(resultMessage, "");
+  });
+}
