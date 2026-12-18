@@ -143,6 +143,27 @@
         </div>
       </section>
 
+      <!-- REALIZAR SORTEO -->
+      <section class="create-card draw-card">
+        <h3>Realizar sorteo</h3>
+
+        <p class="muted">
+          Cuando hayas registrado a todos los participantes y configurado
+          las restricciones, podrás realizar el sorteo.
+        </p>
+
+        <label for="draw-exchange">Intercambio</label>
+        <select id="draw-exchange" required>
+          <option value="">Selecciona un intercambio</option>
+        </select>
+
+        <button type="button" id="draw-button">
+          Realizar sorteo
+        </button>
+
+        <p id="draw-message" class="message" role="status" aria-live="polite"></p>
+      </section>
+
     </section>
 
     <footer>Hecho para compartir momentos especiales <span>✦</span></footer>
