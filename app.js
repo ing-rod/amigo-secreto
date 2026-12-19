@@ -942,6 +942,12 @@ async function handlePrivateResultLink() {
     <main class="container" style="max-width:620px;margin:8vh auto;padding:24px;text-align:center">
       <section class="exchange-card" style="padding:32px">
         <h1>Tu Amigo Secreto</h1>
+        <div id="countdown" style="background:#315C43;color:#FFF8EF;border-radius:14px;padding:16px;margin:18px 0;">
+  <p style="margin:0 0 8px;font-weight:bold;">🎄 Cuenta regresiva para el intercambio</p>
+  <div id="countdown-time" style="font-size:1.5rem;font-weight:bold;">
+    Calculando...
+  </div>
+</div>
         <p id="private-result-message">Consultando tu resultado...</p>
 
         <div id="private-result-card" hidden>
@@ -1003,6 +1009,34 @@ async function handlePrivateResultLink() {
     }
 
     const resultado = data[0];
+    const countdownTarget = new Date(resultado.fecha_evento + "T00:00:00").getTime();
+const countdownDisplay = $("countdown-time");
+
+let countdownInterval = null;
+
+function updateCountdown() {
+  const remaining = countdownTarget - Date.now();
+
+  if (remaining <= 0) {
+    countdownDisplay.textContent = "¡Hoy es el intercambio! 🎁";
+    if (countdownInterval) clearInterval(countdownInterval);
+    return false;
+  }
+
+  const days = Math.floor(remaining / 86400000);
+  const hours = Math.floor((remaining % 86400000) / 3600000);
+  const minutes = Math.floor((remaining % 3600000) / 60000);
+  const seconds = Math.floor((remaining % 60000) / 1000);
+
+  countdownDisplay.textContent =
+    `${days} días · ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+
+  return true;
+}
+
+if (updateCountdown()) {
+  countdownInterval = setInterval(updateCountdown, 1000);
+}
 
     $("private-participant-name").textContent =
       `¡Hola, ${resultado.participante}!`;
