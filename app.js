@@ -943,8 +943,7 @@ async function handlePrivateResultLink() {
       <section class="exchange-card" style="padding:32px">
         <h1>Tu Amigo Secreto</h1>
         <div id="countdown" style="background:#315C43;color:#FFF8EF;border-radius:14px;padding:16px;margin:18px 0;">
-  <p style="margin:0 0 8px;font-weight:bold;">🎄 Cuenta regresiva para el intercambio</p>
-  <div id="countdown-time" style="font-size:1.5rem;font-weight:bold;">
+<p style="margin:0 0 12px;font-weight:bold;color:#FFF8EF;font-size:18px;">🎄 Cuenta regresiva para el intercambio</p>  <div id="countdown-time" style="font-size:1.5rem;font-weight:bold;">
     Calculando...
   </div>
 </div>
