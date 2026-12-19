@@ -952,7 +952,14 @@ async function handlePrivateResultLink() {
           <p id="private-budget"></p>
           <p>¡Guarda el secreto!</p>
 
-          <hr>
+          <hr> 
+
+          <section>
+            <h2>Lista de deseos de mi Amigo Secreto</h2>
+            <div id="recipient-wishlist-items">
+              <p>Consultando lista de deseos...</p>
+            </div>
+          </section>
 
           <section>
             <h2>Mi lista de deseos 🎁</h2>
@@ -973,14 +980,7 @@ async function handlePrivateResultLink() {
             <div id="my-wishlist-items"></div>
           </section>
 
-          <hr>
-
-          <section>
-            <h2>Lista de deseos de mi Amigo Secreto</h2>
-            <div id="recipient-wishlist-items">
-              <p>Consultando lista de deseos...</p>
-            </div>
-          </section>
+        
         </div>
       </section>
     </main>`;
