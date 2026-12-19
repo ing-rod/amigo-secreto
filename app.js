@@ -954,15 +954,13 @@ async function handlePrivateResultLink() {
 
           <hr> 
 
-          <section>
-            <h2>Lista de deseos de mi Amigo Secreto</h2>
+<section style="background:#F8E9E6; border:1px solid #8C2635; border-radius:14px; padding:20px; margin:20px 0;">            <h2>Lista de deseos de mi Amigo Secreto</h2>
             <div id="recipient-wishlist-items">
               <p>Consultando lista de deseos...</p>
             </div>
           </section>
 
-          <section>
-            <h2>Mi lista de deseos 🎁</h2>
+<section style="background:#E8EFE7; border:1px solid #315C43; border-radius:14px; padding:20px; margin:20px 0;">            <h2>Mi lista de deseos 🎁</h2>
             <p>Agrega los regalos que te gustaría recibir.</p>
 
             <div id="wishlist-form">
